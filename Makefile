@@ -8,6 +8,6 @@ TWEAK_NAME = LucidInsta
 LucidInsta_FILES = Tweak.x
 LucidInsta_CFLAGS = -fobjc-arc -O2 -fvisibility=hidden -Wno-deprecated-declarations
 LucidInsta_LDFLAGS = -Wl,-dead_strip -Wl,-x
-LucidInsta_FRAMEWORKS = UIKit Foundation
+LucidInsta_FRAMEWORKS = UIKit Foundation CoreFoundation
 
 include $(THEOS_MAKE_PATH)/tweak.mk

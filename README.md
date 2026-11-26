@@ -1,12 +1,12 @@
-# Lucid Instagram v1.2 • Liquid Glass Edition
+# Lucid Instagram v2.0 • Liquid Glass Edition
 
-Mod ultraleve, rápido e focado em economia máxima de bateria OLED com estética **Liquid Glass** para iOS.
+Mod ultraleve, rápido e focado em economia máxima de bateria OLED com estética **iOS 26 Liquid Glass** e preto puro (`#000000`) para iOS 15–26.
 
-## ✨ Destaques da v1.2
-- 🖤 **True OLED Pure Black (`#000000`):** Feed, Stories, perfis, DMs e teclado em preto puro (consumo zero nos pixels apagados).
-- 🔋 **Economia Extrema de Bateria & Modo Pouca Energia:** Sem autoplay forçado, sem refresh oculto no Reels/Feed, sem áudio keepalive em background, orçamento adaptativo de RAM/cache em Modo Pouca Energia e limpeza segura de temporários antigos (`>12h`) sem tocar em rascunhos ativos.
-- 🚫 **Zero Anúncios, Sugestões & Meta AI:** Bloqueio completo de patrocinados, sugestões algorítmicas (`Posts`, `Reels`, `Usuários`, `Threads`, `Facebook`) e todas as superfícies da Meta AI.
-- 👻 **Modo Fantasma & Mensagens Apagadas:** Visualização de Stories/DMs sem recibo de leitura (com botão manual), ocultação de *"digitando..."* e preservação local de mensagens apagadas.
-- 🛡️ **Proteção contra Toques Acidentais:** Confirmação antes de curtir Stories/Notas ou iniciar chamadas de voz/vídeo.
-- 📥 **Downloads Diretos via CDN & Scrubber:** Download nativo em resolução máxima (sem recodificação pesada por software), barra de progresso/velocidade em Reels e Stories e remoção automática de rastreadores (`?igsh=...`).
-- 🪶 **IPA Enxuto para Sideload:** Remoção de ~45 MB de frameworks duplicados, cabeçalhos C, `SC_Info` e extensões `.appex` desnecessárias.
+## ✨ Destaques da v2.0
+- 🖤 **True OLED Pure Black (`#000000`) & Modo Escuro Forçado:** `UIUserInterfaceStyle = Dark` nativo no `Info.plist` + `theme_force` + superfícies/DMs/teclado em preto puro mesmo quando o iOS está em Modo Claro, sem flash branco na abertura.
+- 🫧 **iOS 26 Liquid Glass Completo:** Barra de abas nativa Liquid Glass do sistema, superfícies flutuantes, botões Liquid Glass, *progressive blur* na rolagem e novo **AppIcon Liquid Glass** opaco nativo (`@2x`/`@3x`/iPad).
+- 🔋 **Economia Extrema de Bateria & Modo Pouca Energia:** Zero hooks/swizzling no `LucidInsta.dylib` (latência zero na abertura), sem autoplay no feed, sem refresh em segundo plano no Feed/Reels, sem áudio/socket *keepalive* ou polling de watchlist em segundo plano, orçamento adaptativo de RAM/cache em Modo Pouca Energia (sem apagar o cache de disco e sem re-downloads extras de rede) e limpeza *race-free* de arquivos temporários antigos (`>12h`) preservando rascunhos ativos.
+- 🚫 **Zero Anúncios, Sugestões, Lives & Meta AI:** Bloqueio completo de patrocinados (Feed, Stories, Reels, Explorar, Compras e entre Comentários), pesquisas/pesquisas em alta sugeridas, pesquisas/sugestões no perfil e DMs, enquetes/pesquisas do Instagram, lives no feed/Reels, cards do Facebook/Threads e todas as superfícies da Meta AI.
+- 👻 **Modo Fantasma, Privacidade & Mensagens Apagadas:** Visualização anônima de Stories/DMs com marcação visual local (anel cinza sem enviar recibo), botão manual de *Visto*, ocultação de *"digitando..."*, supressão de alertas de captura de tela, ocultação dos botões Lucid em prints/gravações, remoção de rastreadores (`?igsh=`, `utm_*`, `fbclid`, `l.instagram.com`) e preservação local de mensagens apagadas.
+- 🛡️ **Proteção contra Toques Acidentais & Controle de Mídia:** Confirmação antes de curtir Stories/Notas, repostar, enviar áudio/grupo ou iniciar chamadas de voz/vídeo, bloqueio de deslize acidental para Modo Temporário (*Vanish Mode*), controle de velocidade (com memória por sessão) e *scrubber* em Reels e Stories, botão dedicado de áudio nos Stories e downloads diretos em HD via CDN (incluindo GIFs/imagens em comentários e capas de destaques).
+- 🪶 **IPA Enxuto para Sideload (Free & TrollStore):** Remoção de ~45 MB de frameworks FFmpeg duplicados, cabeçalhos C, `SC_Info`, Watch e extensões `.appex`/`PlugIns`, com verificação automática de integridade no CI.
