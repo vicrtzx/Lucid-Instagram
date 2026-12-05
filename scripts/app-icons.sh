@@ -60,10 +60,12 @@ for SUFFIX in "" 2 3 4 5 6 7 8; do
   # Compile for iOS 18.0+ first (produces BOTH iOS 26 Liquid Glass .iconstack AND iOS 18-25
   # Light/Dark/Tinted bitmaps for the primary icon); fall back to 26.0 if SDK requires it.
   if ! xcrun actool "${ARGS[@]}" --compile "$WORK/car" --platform iphoneos --minimum-deployment-target 18.0 \
-      --target-device iphone --target-device ipad --include-all-app-icons --output-format human-readable-text > "$WORK/actool.log" 2>&1 \
+      --target-device iphone --target-device ipad --include-all-app-icons \
+      --output-partial-info-plist "$WORK/partial.plist" --output-format human-readable-text > "$WORK/actool.log" 2>&1 \
       || [ ! -f "$WORK/car/Assets.car" ]; then
     xcrun actool "${ARGS[@]}" --compile "$WORK/car" --platform iphoneos --minimum-deployment-target 26.0 \
-      --target-device iphone --target-device ipad --include-all-app-icons --output-format human-readable-text > "$WORK/actool.log" 2>&1 \
+      --target-device iphone --target-device ipad --include-all-app-icons \
+      --output-partial-info-plist "$WORK/partial.plist" --output-format human-readable-text > "$WORK/actool.log" 2>&1 \
       && [ -f "$WORK/car/Assets.car" ] || { cat "$WORK/actool.log" >&2; skip "actool failed"; }
   fi
 
