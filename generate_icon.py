@@ -4,152 +4,104 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter
 
 
+def _radial_lobe(size, cx, cy, radius, rgb, peak_alpha):
+    """Build a smooth radial glow lobe without Pillow RGBA overwrite artifacts."""
+    lobe = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(lobe)
+    r = max(1, int(radius))
+    # Draw solid core + soft outer halo, then Gaussian blur for true smooth falloff.
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(rgb[0], rgb[1], rgb[2], peak_alpha))
+    return lobe.filter(ImageFilter.GaussianBlur(radius=max(1, int(radius * 0.62))))
+
+
 def create_liquid_glass_insta_icon(output_path, size=1024):
     """
-    Generate a full-bleed opaque 1024x1024 iOS 26 Liquid Glass + True OLED Pure Black app icon.
-    iOS applies its own squircle mask on the Home Screen, so the source PNG must remain opaque
-    edge-to-edge (no transparent corners that cause black fringes).
+    Generate a full-bleed opaque 1024x1024 OLED Pure Black + Liquid Glass fallback app icon (iOS 15-17).
+    No inner double-squircle border: iOS applies its own outer squircle mask and iOS 26 adds its own
+    Liquid Glass rim (and uses the compiled Assets.car .iconstack primary icon directly).
     """
-    # 1. Full-bleed OLED Pure Black canvas (#000000) with subtle deep obsidian vignette
+    # 1. Full-bleed OLED Pure Black canvas (#000000)
     img = Image.new("RGBA", (size, size), (0, 0, 0, 255))
-    center_x, center_y = size // 2, size // 2
+    cx, cy = size // 2, size // 2
 
-    # 2. Multi-stop prismatic Liquid Glass aurora glow (deep violet -> magenta -> warm sunset amber)
-    glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    glow_draw = ImageDraw.Draw(glow)
+    # 2. Properly alpha-composited prismatic aurora lobes (subtle deep obsidian-glass refraction)
+    lobes = [
+        _radial_lobe(size, int(size * 0.30), int(size * 0.72), size * 0.25, (255, 112, 62), 115),
+        _radial_lobe(size, cx, int(size * 0.52), size * 0.28, (226, 48, 140), 125),
+        _radial_lobe(size, int(size * 0.72), int(size * 0.26), size * 0.26, (118, 86, 255), 130),
+    ]
+    for lobe in lobes:
+        img = Image.alpha_composite(img, lobe)
 
-    # Bottom-left warm sunset-amber specular lobe
-    amber_cx, amber_cy = int(size * 0.36), int(size * 0.66)
-    for r in range(int(size * 0.34), int(size * 0.06), -6):
-        t = 1.0 - (r - size * 0.06) / (size * 0.28)
-        alpha = max(0, min(255, int(24 * t * t)))
-        glow_draw.ellipse(
-            [amber_cx - r, amber_cy - r, amber_cx + r, amber_cy + r],
-            fill=(255, 118, 64, alpha),
-        )
+    # 3. Subtle OLED edge vignette so icon perimeter dissolves cleanly into pure black
+    vig = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    vdraw = ImageDraw.Draw(vig)
+    vdraw.rectangle([0, 0, size, size], fill=(0, 0, 0, 120))
+    hole = Image.new("L", (size, size), 255)
+    hdraw = ImageDraw.Draw(hole)
+    m = int(size * 0.14)
+    hdraw.ellipse([m, m, size - m, size - m], fill=0)
+    hole = hole.filter(ImageFilter.GaussianBlur(radius=int(size * 0.14)))
+    vr, vg, vb, va = vig.split()
+    va = Image.composite(va, Image.new("L", (size, size), 0), hole)
+    img = Image.alpha_composite(img, Image.merge("RGBA", (vr, vg, vb, va)))
 
-    # Center vibrant magenta-rose core glow
-    for r in range(int(size * 0.42), int(size * 0.08), -6):
-        t = 1.0 - (r - size * 0.08) / (size * 0.34)
-        alpha = max(0, min(255, int(26 * t * t)))
-        glow_draw.ellipse(
-            [center_x - r, center_y - r, center_x + r, center_y + r],
-            fill=(228, 52, 138, alpha),
-        )
-
-    # Top-right cool electric violet / indigo glass refraction lobe
-    violet_cx, violet_cy = int(size * 0.66), int(size * 0.32)
-    for r in range(int(size * 0.36), int(size * 0.06), -6):
-        t = 1.0 - (r - size * 0.06) / (size * 0.30)
-        alpha = max(0, min(255, int(24 * t * t)))
-        glow_draw.ellipse(
-            [violet_cx - r, violet_cy - r, violet_cx + r, violet_cy + r],
-            fill=(116, 86, 255, alpha),
-        )
-
-    glow = glow.filter(ImageFilter.GaussianBlur(radius=int(size * 0.055)))
-    img = Image.alpha_composite(img, glow)
-
-    # 3. Frosted Liquid Glass inner tile with crisp specular rim + curved top reflection
-    card_margin = int(size * 0.135)
-    card_radius = int(size * 0.21)
-    card_box = [card_margin, card_margin, size - card_margin, size - card_margin]
-
-    # Soft ambient shadow behind glass tile
-    card_shadow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(card_shadow).rounded_rectangle(
-        [card_margin, card_margin + int(size * 0.018), size - card_margin, size - card_margin + int(size * 0.018)],
-        radius=card_radius,
-        fill=(0, 0, 0, 150),
-    )
-    card_shadow = card_shadow.filter(ImageFilter.GaussianBlur(radius=int(size * 0.025)))
-    img = Image.alpha_composite(img, card_shadow)
-
-    # Translucent dark frosted glass fill
-    glass_card = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    glass_draw = ImageDraw.Draw(glass_card)
-    glass_draw.rounded_rectangle(
-        card_box,
-        radius=card_radius,
-        fill=(22, 20, 28, 135),
-    )
-
-    # Curved top liquid specular sheen properly masked & alpha-composited (never overwrites card!)
+    # 4. Soft curved top liquid specular reflection (full-bleed, no inner box!)
     sheen = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    sheen_draw = ImageDraw.Draw(sheen)
-    sheen_draw.ellipse(
-        [int(size * 0.04), -int(size * 0.24), int(size * 0.96), int(size * 0.44)],
-        fill=(255, 255, 255, 34),
+    ImageDraw.Draw(sheen).ellipse(
+        [-int(size * 0.12), -int(size * 0.44), int(size * 1.12), int(size * 0.38)],
+        fill=(255, 255, 255, 28),
     )
-    sheen = sheen.filter(ImageFilter.GaussianBlur(radius=int(size * 0.018)))
+    sheen = sheen.filter(ImageFilter.GaussianBlur(radius=int(size * 0.045)))
+    img = Image.alpha_composite(img, sheen)
 
-    # Bottom subtle prismatic rim bounce inside the glass card
-    sheen_bottom = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(sheen_bottom).ellipse(
-        [int(size * 0.18), int(size * 0.68), int(size * 0.82), int(size * 1.04)],
-        fill=(255, 145, 210, 24),
-    )
-    sheen_bottom = sheen_bottom.filter(ImageFilter.GaussianBlur(radius=int(size * 0.025)))
-
-    card_mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(card_mask).rounded_rectangle(card_box, radius=card_radius, fill=255)
-
-    # Clip sheen layers strictly inside card_mask while preserving existing alpha
-    for layer in (sheen, sheen_bottom):
-        r_ch, g_ch, b_ch, a_ch = layer.split()
-        clipped_a = Image.composite(a_ch, Image.new("L", (size, size), 0), card_mask)
-        clipped_layer = Image.merge("RGBA", (r_ch, g_ch, b_ch, clipped_a))
-        glass_card = Image.alpha_composite(glass_card, clipped_layer)
-
-    # Crisp luminous Liquid Glass hairline rim
-    rim_layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(rim_layer).rounded_rectangle(
-        card_box,
-        radius=card_radius,
-        outline=(255, 255, 255, 105),
-        width=max(2, int(size * 0.006)),
-    )
-    glass_card = Image.alpha_composite(glass_card, rim_layer)
-    img = Image.alpha_composite(img, glass_card)
-
-    # 4. Crisp Minimalist Frosted-White Camera Glyph with subtle soft bloom
+    # 5. Crisp Minimalist Frosted-White Camera Glyph with depth shadow + soft luminous bloom
     glyph = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     gdraw = ImageDraw.Draw(glyph)
 
-    cam_margin = int(size * 0.285)
-    cam_radius = int(size * 0.118)
-    line_w = max(4, int(size * 0.042))
+    cam_margin = int(size * 0.215)
+    cam_radius = int(size * 0.160)
+    line_w = max(4, int(size * 0.054))
 
-    # Outer camera squircle
     gdraw.rounded_rectangle(
         [cam_margin, cam_margin, size - cam_margin, size - cam_margin],
         radius=cam_radius,
-        outline=(255, 255, 255, 246),
+        outline=(255, 255, 255, 250),
         width=line_w,
     )
 
-    # Center lens circle
-    lens_r = int(size * 0.118)
+    lens_r = int(size * 0.142)
     gdraw.ellipse(
-        [center_x - lens_r, center_y - lens_r, center_x + lens_r, center_y + lens_r],
-        outline=(255, 255, 255, 246),
+        [cx - lens_r, cy - lens_r, cx + lens_r, cy + lens_r],
+        outline=(255, 255, 255, 250),
         width=line_w,
     )
 
-    # Camera flash dot
-    dot_x = int(size * 0.635)
-    dot_y = int(size * 0.365)
-    dot_r = max(3, int(size * 0.025))
+    dot_x = int(size * 0.672)
+    dot_y = int(size * 0.328)
+    dot_r = max(3, int(size * 0.033))
     gdraw.ellipse(
         [dot_x - dot_r, dot_y - dot_r, dot_x + dot_r, dot_y + dot_r],
-        fill=(255, 255, 255, 246),
+        fill=(255, 255, 255, 250),
     )
 
-    # Subtle luminous bloom behind glyph + soft dark depth drop-shadow
-    glyph_bloom = glyph.filter(ImageFilter.GaussianBlur(radius=int(size * 0.018)))
-    bloom_r, bloom_g, bloom_b, bloom_a = glyph_bloom.split()
-    bloom_a = bloom_a.point(lambda p: int(p * 0.45))
-    img = Image.alpha_composite(img, Image.merge("RGBA", (bloom_r, bloom_g, bloom_b, bloom_a)))
+    # Soft dark depth drop-shadow behind glyph
+    shadow_a = glyph.split()[3].point(lambda p: int(p * 0.55))
+    shadow = Image.merge("RGBA", (
+        Image.new("L", (size, size), 0),
+        Image.new("L", (size, size), 0),
+        Image.new("L", (size, size), 0),
+        shadow_a,
+    )).filter(ImageFilter.GaussianBlur(radius=int(size * 0.022)))
+    shadow_shifted = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    shadow_shifted.paste(shadow, (0, int(size * 0.016)))
+    img = Image.alpha_composite(img, shadow_shifted)
+
+    # Subtle luminous bloom behind glyph
+    bloom = glyph.filter(ImageFilter.GaussianBlur(radius=int(size * 0.024)))
+    br, bg, bb, ba = bloom.split()
+    ba = ba.point(lambda p: int(p * 0.42))
+    img = Image.alpha_composite(img, Image.merge("RGBA", (br, bg, bb, ba)))
     img = Image.alpha_composite(img, glyph)
 
     # Convert to opaque RGB (Apple iOS AppIcon requirement: no alpha channel)
@@ -158,7 +110,7 @@ def create_liquid_glass_insta_icon(output_path, size=1024):
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
     final_icon.save(output_path, "PNG", optimize=True)
-    print(f"Generated opaque Liquid Glass icon ({size}x{size} RGB) at {output_path}")
+    print(f"Generated full-bleed opaque Liquid Glass icon ({size}x{size} RGB) at {output_path}")
 
 
 if __name__ == "__main__":

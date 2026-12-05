@@ -1,9 +1,8 @@
 Package: com.vicrtzx.lucidinsta
 Name: Lucid Insta
-Depends: mobilesubstrate
-Version: 2.0
+Version: 3.0
 Architecture: iphoneos-arm64
-Description: Lucid v2.0 • Liquid Glass Edition — Ultra-lightweight, OLED Pure Black & extreme-battery-saving Instagram mod for iOS
+Description: Lucid v3.0 • Liquid Glass Edition — Ultra-lightweight, True OLED Pure Black, EDR/ProMotion battery engine & iOS 26 Liquid Glass Instagram mod for iOS
 Maintainer: Lucid
 Author: Lucid
 Section: Tweaks

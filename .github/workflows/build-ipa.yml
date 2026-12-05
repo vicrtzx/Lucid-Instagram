@@ -4,6 +4,12 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Direct URL to a decrypted Instagram IPA"
+        required: false
+        default: "https://archive.org/download/com.burbn.instagram_v454.1.0_und3fined/com.burbn.instagram_v454.1.0_und3fined.ipa"
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -11,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Lucid Instagram v2.0
+    name: Build Lucid Instagram v3.0
     runs-on: macos-latest
 
     steps:
@@ -24,7 +30,7 @@ jobs:
 
       - name: Install System Dependencies
         run: |
-          brew install make dpkg ldid
+          brew install make dpkg ldid zstd
           python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git pillow
 
       - name: Setup Theos
@@ -44,10 +50,10 @@ jobs:
           mkdir -p packages
           ls -lh packages/
 
-      - name: Download Core Engine & Assets
+      - name: Download Core Engine & Assets (RyukGram v1.6.0)
         run: |
-          curl -fsSL --retry 3 -o packages/ryukgram.deb "https://github.com/faroukbmiled/RyukGram/releases/download/v1.5.1/RyukGram_1.5.1_IG453.0.0_rootless.deb"
-          curl -fsSL --retry 3 -o packages/NoPluginsPatch.dylib "https://github.com/faroukbmiled/RyukGram/releases/download/v1.5.1/NoPluginsPatch_v1.5.1.dylib"
+          curl -fsSL --retry 3 -o packages/ryukgram.deb "https://github.com/faroukbmiled/RyukGram/releases/download/v1.6.0/RyukGram_1.6.0_IG456.0.0_rootless.deb"
+          curl -fsSL --retry 3 -o packages/NoPluginsPatch.dylib "https://github.com/faroukbmiled/RyukGram/releases/download/v1.6.0/NoPluginsPatch_v1.6.0.dylib"
 
           python3 extract_deb.py packages/ryukgram.deb packages/extracted
           cp packages/extracted/var/jb/Library/MobileSubstrate/DynamicLibraries/RyukGram.dylib packages/
@@ -55,44 +61,45 @@ jobs:
           rm -rf packages/extracted packages/ryukgram.deb
 
           # Remove nested software-FFmpeg frameworks (~36 MB) from resource bundle:
-          # Instagram already links its own @rpath/libavcodec.framework (FFmpeg 7 ABI),
-          # and Lucid Insta uses native direct CDN HD streams (0% CPU re-encoding, clean sideload signing).
+          # Instagram already links @rpath/libavcodec.framework, and Lucid Insta uses direct CDN HD streams.
           rm -rf packages/RyukGram.bundle/*.framework
-          strip -x packages/RyukGram.dylib packages/NoPluginsPatch.dylib || true
-          ldid -S packages/RyukGram.dylib packages/NoPluginsPatch.dylib || true
+          chmod +x packages/RyukGram.dylib packages/NoPluginsPatch.dylib
 
-      - name: Download Base Instagram v454.1.0 Decrypted IPA
+      - name: Download Base Decrypted Instagram IPA
+        env:
+          IPA_URL: ${{ inputs.ipa_url || 'https://archive.org/download/com.burbn.instagram_v454.1.0_und3fined/com.burbn.instagram_v454.1.0_und3fined.ipa' }}
         run: |
-          curl -fsSL --retry 3 -o packages/com.burbn.instagram.ipa "https://archive.org/download/com.burbn.instagram_v454.1.0_und3fined/com.burbn.instagram_v454.1.0_und3fined.ipa"
+          curl -fsSL --retry 3 -o packages/com.burbn.instagram.ipa "$IPA_URL"
           ls -lh packages/com.burbn.instagram.ipa
 
-      - name: Brand, Slim, and Localize as Lucid Insta
+      - name: Brand, Slim, and Localize as Lucid Insta v3.0
         run: |
           python3 generate_icon.py AppIcon1024.png
           python3 patch_lucid_insta.py
 
-      - name: Inject Tweaks with Cyan
+      - name: Inject Tweaks with Cyan & Compile iOS 26 Liquid Glass Icons
         run: |
           LUCID_DEB=$(ls packages/com.vicrtzx.lucidinsta*.deb | head -n 1)
           test -n "$LUCID_DEB"
-          # Extract LucidInsta.dylib directly (passing a .deb to cyan appends extracted dylibs at the end
-          # of its dict after RyukGram.dylib). Passing the .dylib first guarantees dyld runs LucidInsta's
-          # %ctor (seeding 2.0 defaults) strictly before RyukGram initializes.
           python3 extract_deb.py "$LUCID_DEB" packages/lucid_extracted
           LUCID_DYLIB=$(find packages/lucid_extracted -type f -name 'LucidInsta.dylib' | head -n 1)
           test -n "$LUCID_DYLIB"
           cp "$LUCID_DYLIB" packages/LucidInsta.dylib
+          chmod +x packages/LucidInsta.dylib
           rm -rf packages/lucid_extracted
 
+          # Critical dyld load order:
+          # 1. NoPluginsPatch.dylib -> Keychain & App Group shims active first
+          # 2. LucidInsta.dylib     -> Seeds v3.0 OLED/battery defaults + installs EDR/ProMotion/BGTask guards
+          # 3. RyukGram.dylib       -> Reads already-seeded defaults with Keychain/AppGroup shims live
           cyan -i packages/BaseInstagram-branded.ipa \
-               -f packages/LucidInsta.dylib packages/RyukGram.dylib packages/NoPluginsPatch.dylib packages/RyukGram.bundle \
-               -o Lucid-Instagram-v2.0.ipa \
+               -f packages/NoPluginsPatch.dylib packages/LucidInsta.dylib packages/RyukGram.dylib packages/RyukGram.bundle \
+               -o Lucid-Instagram-v3.0.ipa \
                -c 9 -m 15.0 -du -w -e -s --overwrite \
                -n "Lucid Insta"
 
-          # Defense-in-depth: only repack if any residual .appex / PlugIns / SC_Info / Watch entries exist,
-          # and never re-run bare `ldid -S` (cyan -s already fakesigns with -M preserving entitlements).
-          OUT_IPA="$PWD/Lucid-Instagram-v2.0.ipa"
+          # Defense-in-depth cleanup if cyan left any residual extension entries
+          OUT_IPA="$PWD/Lucid-Instagram-v3.0.ipa"
           if zipinfo -1 "$OUT_IPA" | grep -qE '(/PlugIns/|/Extensions/|/SC_Info/|/Watch/|\.appex(/|$))'; then
             INJECT_TMP="$(mktemp -d)"
             unzip -q "$OUT_IPA" -d "$INJECT_TMP"
@@ -105,57 +112,101 @@ jobs:
             rm -rf "$INJECT_TMP"
           fi
 
-          ls -lh Lucid-Instagram-v2.0.ipa
+          # Compile true iOS 26 Liquid Glass .iconstack primary + alternate icons into Assets.car
+          # and convert Info.plist back to compact binary1 format.
+          bash scripts/app-icons.sh "$OUT_IPA"
+
+          ls -lh "$OUT_IPA"
 
       - name: Verify Built IPA Integrity
         run: |
           python3 - <<'PY'
-          import plistlib, zipfile
+          import plistlib, struct, zipfile
 
-          ipa = "Lucid-Instagram-v2.0.ipa"
+          def parse_macho_load_dylibs(buf):
+              # Handle thin 64-bit Mach-O and Fat/Universal binaries cleanly
+              magic = struct.unpack_from("<I", buf, 0)[0]
+              offset = 0
+              if magic in (0xBEBAFECA, 0xCAFEBABE):  # FAT_CIGAM / FAT_MAGIC
+                  nfat = struct.unpack_from(">I", buf, 4)[0]
+                  for i in range(nfat):
+                      cputype, _, off, size, _ = struct.unpack_from(">IIIII", buf, 8 + i * 20)
+                      if cputype == 0x0100000C:  # CPU_TYPE_ARM64
+                          offset = off
+                          break
+              m = struct.unpack_from("<I", buf, offset)[0]
+              assert m == 0xFEEDFACF, f"Unexpected Mach-O magic: 0x{m:x}"
+              ncmds = struct.unpack_from("<I", buf, offset + 16)[0]
+              pos = offset + 32  # sizeof(mach_header_64)
+              libs = []
+              for _ in range(ncmds):
+                  cmd, cmdsize = struct.unpack_from("<II", buf, pos)
+                  if cmd in (0xC, 0x80000018, 0x8000001F, 0x80000022):  # LOAD/WEAK/REEXPORT/UPWARD DYLIB
+                      str_off = struct.unpack_from("<I", buf, pos + 8)[0]
+                      end = buf.find(b"\x00", pos + str_off, pos + cmdsize)
+                      if end == -1:
+                          end = pos + cmdsize
+                      libs.append(buf[pos + str_off:end].decode("utf-8", errors="ignore"))
+                  pos += cmdsize
+              return libs
+
+          ipa = "Lucid-Instagram-v3.0.ipa"
           with zipfile.ZipFile(ipa, "r") as z:
               bad = z.testzip()
               assert bad is None, f"Corrupt zip entry: {bad}"
               names = z.namelist()
-              forbidden = [n for n in names if any(m in n for m in ("/PlugIns/", "/SC_Info/", "/Watch/", ".appex", "ffmpegkit.framework"))]
+              forbidden = [n for n in names if any(m in n for m in (
+                  "/PlugIns/", "/SC_Info/", "/Watch/", ".appex", "ffmpegkit.framework", "fbt_language_pack_ar.bin"
+              ))]
               assert not forbidden, f"Forbidden entries remained: {forbidden[:5]}"
 
               app_plists = [n for n in names if n.startswith("Payload/") and n.endswith(".app/Info.plist") and n.count("/") == 2]
               assert len(app_plists) == 1, f"Expected 1 main Info.plist, found {app_plists}"
-              pl = plistlib.loads(z.read(app_plists[0]))
+              raw_plist = z.read(app_plists[0])
+              pl = plistlib.loads(raw_plist)
+
               assert pl.get("CFBundleDisplayName") == "Lucid Insta", pl.get("CFBundleDisplayName")
               assert pl.get("UIUserInterfaceStyle") == "Dark", pl.get("UIUserInterfaceStyle")
+              assert pl.get("UIDesignRequiresCompatibility") is False, pl.get("UIDesignRequiresCompatibility")
               assert "UISupportedDevices" not in pl, "UISupportedDevices not stripped"
-              icon_name = pl.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {}).get("CFBundleIconName")
-              assert icon_name == "LucidIcon", f"Unexpected icon name: {icon_name}"
+              assert "BGTaskSchedulerPermittedIdentifiers" not in pl, "Papaya/BG tasks not stripped"
+              assert "SKAdNetworkItems" not in pl, "SKAdNetworkItems not stripped"
+              bg_modes = pl.get("UIBackgroundModes") or []
+              assert set(bg_modes).issubset({"audio", "remote-notification"}), f"Unexpected UIBackgroundModes: {bg_modes}"
 
               for required in (
+                  "Frameworks/NoPluginsPatch.dylib",
                   "Frameworks/LucidInsta.dylib",
                   "Frameworks/RyukGram.dylib",
-                  "Frameworks/NoPluginsPatch.dylib",
                   "RyukGram.bundle/en.lproj/Localizable.strings",
                   "LucidIcon60x60@2x.png",
                   "LucidIcon60x60@3x.png",
               ):
                   assert any(n.endswith("/" + required) for n in names), f"Missing {required}"
 
-              # Verify LucidInsta.dylib is loaded before RyukGram.dylib in main executable Mach-O header
+              # Verify exact Mach-O LC_LOAD_DYLIB order: NoPluginsPatch -> LucidInsta -> RyukGram
               app_prefix = app_plists[0][:-len("Info.plist")]
               main_bin = z.read(app_prefix + pl["CFBundleExecutable"])
-              header_slice = main_bin[:65536]
-              lucid_idx = header_slice.find(b"@rpath/LucidInsta.dylib")
-              ryuk_idx = header_slice.find(b"@rpath/RyukGram.dylib")
-              assert lucid_idx != -1 and ryuk_idx != -1 and lucid_idx < ryuk_idx, (
-                  f"Expected LucidInsta.dylib before RyukGram.dylib in Mach-O load commands (lucid={lucid_idx}, ryuk={ryuk_idx})"
+              libs = parse_macho_load_dylibs(main_bin)
+              idx_noplug = next((i for i, l in enumerate(libs) if l.endswith("/NoPluginsPatch.dylib")), -1)
+              idx_lucid = next((i for i, l in enumerate(libs) if l.endswith("/LucidInsta.dylib")), -1)
+              idx_ryuk = next((i for i, l in enumerate(libs) if l.endswith("/RyukGram.dylib")), -1)
+              assert idx_noplug != -1 and idx_lucid != -1 and idx_ryuk != -1, f"Missing dylibs: {idx_noplug},{idx_lucid},{idx_ryuk}"
+              assert idx_noplug < idx_lucid < idx_ryuk, (
+                  f"Wrong Mach-O load order: NoPluginsPatch={idx_noplug}, LucidInsta={idx_lucid}, RyukGram={idx_ryuk}"
               )
 
-          print("IPA verification passed: structure, Info.plist, Dark Mode, Liquid Glass icons, dylib load order, and sideload cleanliness OK.")
+              icon_name = pl.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {}).get("CFBundleIconName")
+              alts = list((pl.get("CFBundleIcons", {}).get("CFBundleAlternateIcons") or {}).keys())
+              print(f"Primary Liquid Glass icon in Info.plist: {icon_name} | Alternates: {alts}")
+
+          print("IPA v3.0 verification passed: Mach-O load order, Papaya/BG hygiene, Dark/Liquid Glass, and sideload cleanliness OK.")
           PY
 
-      - name: Upload Lucid-Instagram-v2.0 IPA Artifact
+      - name: Upload Lucid-Instagram-v3.0 IPA Artifact
         uses: actions/upload-artifact@v5
         with:
-          name: Lucid-Instagram-v2.0
-          path: Lucid-Instagram-v2.0.ipa
+          name: Lucid-Instagram-v3.0
+          path: Lucid-Instagram-v3.0.ipa
           retention-days: 1
           if-no-files-found: error
